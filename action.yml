@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Choco Auto Update
+
+on:
+  schedule:
+    - cron:  '0 0 * * *'
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: pwsh
+
+permissions:
+  checks: write
+  contents: write
+  pull-requests: write
+
+jobs:
+  update_choco_auto:
+    name: update_${{ matrix.package }}
+    runs-on: self-hosted
+
+    strategy:
+      max-parallel: 1
+      matrix:
+        package: [
+          gitlens.vscode
+        ]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Install Chocolatey Automatic Package Updater Module
+        run: Install-Module -Name Chocolatey-AU -Force
+
+      - name: Run ${{ matrix.package }} update script
+        id: update
+        run: |
+          cd .\${{ matrix.package }}
+          $UpdateOutput = .\update.ps1
+          $NupkgPath = (($UpdateOutput.Result | Where-Object {$_ -like '*.nupkg''*'}) -split "'")[1]
+          Write-Output "NupkgPath=$($NupkgPath)" >> $Env:GITHUB_OUTPUT
+          $UpdateStatus = if ($UpdateOutput.Result -match 'No new version found') {'No Update'} else {'Update Available'}
+          Write-Host "UpdateStatus resolved to: $UpdateStatus"
+          Write-Output "UpdateStatus=$($UpdateStatus)" >> $Env:GITHUB_OUTPUT
+
+      - name: Test Package
+        run: .\Invoke-Tests.ps1 -Path ".\${{ matrix.package }}\tools\${{ matrix.package }}.Tests.ps1" -OutputFile "TestResults\${{ matrix.package }}-results.xml"
+
+      - name: Publish Test Results
+        uses: EnricoMi/publish-unit-test-result-action/windows@v2
+        if: always()
+        with:
+          check_name: Pester Tests - ${{ matrix.package }}
+          files: TestResults/${{ matrix.package }}-results.xml
+
+      - name: Publish to Summit Feed
+        run: |
+          $Nupkg = '${{ steps.update.outputs.NupkgPath }}'
+          $ApiKey = '${{ secrets.REPO_PUSH_TOKEN}}'
+          $ChocoServer = '${{ secrets.CHOCO_PUSH_URL }}'
+          choco push $Nupkg --source $ChocoServer --key $ApiKey
+        if: steps.update.outputs.UpdateStatus == 'Update Available'
+
+      - name: Commit Updated nuspec
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add **/*.nuspec **/*.ps1
+          git diff --cached --quiet && echo "Nothing to commit" || git commit -m "Apply Choco package update - ${{ matrix.package }} ${{ steps.update.outputs.newversion }}"
+          git push origin main
+        if: steps.update.outputs.UpdateStatus == 'Update Available'
