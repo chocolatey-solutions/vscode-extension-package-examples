@@ -2,6 +2,12 @@
 
 > **Demonstration repository** — This repo is a presentation aid for showcasing good source-control practices when maintaining [Chocolatey](https://chocolatey.org/) packages for VS Code extensions.
 
+> [!IMPORTANT]
+> The scripts in this repository require the **[VSCodeMarketplace](https://www.powershellgallery.com/packages/VSCodeMarketplace)** PowerShell module. Install it before running anything:
+> ```powershell
+> Install-Module -Name VSCodeMarketplace
+> ```
+
 It was built as a companion to a conference talk and is intentionally kept small so that the moving parts are easy to follow. Three packages are included — `gitlens.vscode`, `gitlens.vscode-internalized`, and `gitlens.vscode-embedded` — all wrapping the [GitLens VS Code extension](https://marketplace.visualstudio.com/items?itemName=eamodio.gitlens), used purely to illustrate the workflow patterns described below.
 
 ---
